@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -185,7 +186,7 @@ fun TabsScreen(model: BrowserModel) {
         }
         is Prompt.ArchiveIsland -> ConfirmDialog(
             title = stringResource(R.string.archive_island_title),
-            message = stringResource(R.string.archive_island_message, current.island.name, current.tabs),
+            message = pluralStringResource(R.plurals.archive_island_message, current.tabs, current.island.name, current.tabs),
             confirm = stringResource(R.string.archive_action),
             onDismiss = { prompt = null },
         ) {
@@ -194,7 +195,7 @@ fun TabsScreen(model: BrowserModel) {
         }
         is Prompt.CloseIsland -> ConfirmDialog(
             title = stringResource(R.string.close_island_title),
-            message = stringResource(R.string.close_island_message, current.island.name, current.tabs),
+            message = pluralStringResource(R.plurals.close_island_message, current.tabs, current.island.name, current.tabs),
             confirm = stringResource(R.string.close),
             onDismiss = { prompt = null },
         ) {

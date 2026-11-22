@@ -7,6 +7,9 @@ workspaces, islands and tabs live in a SQLite database. At startup only that dat
 the sidebar is drawn; exactly one engine instance is created, for the active tab. Hundreds of
 saved tabs therefore cost nothing at startup.
 
+Atoll Sync keeps workspaces, islands, tabs and the archive in step between devices through a
+server of its own, end-to-end encrypted, and Atoll for Android carries them to the phone.
+
 ## Features
 
 - **Workspaces, islands, tabs**: a workspace is a complete context, islands are named, colored,
@@ -326,6 +329,55 @@ saved tabs therefore cost nothing at startup.
 - Scroll positions survive sleeping and restarts, a per-tab history replaces the back list of
   sleeping tabs, favicons are cached per host.
 
+## Atoll Sync
+
+The sync server (`crates/atoll-sync-server`) stores only what it cannot read: every record is
+sealed on the device with a data key that reaches the server wrapped by the sync passphrase.
+Accounts come from Onyx; `deploy/sync-server/README.md` describes the Onyx app and the Coolify
+setup.
+
+Getting started:
+
+1. In the settings, "Konto & Sync", sign in with Onyx. The server address defaults to
+   `https://atoll.dasdarki.de`.
+2. On the first device, choose a sync passphrase. Atoll shows a recovery key once; keep it, it is
+   the only way back to the data without the passphrase.
+3. On every further device, sign in and unlock with the passphrase or the recovery key. When both
+   the device and the server already hold tabs, Atoll asks whether to merge them, take the
+   server's state or upload the device's own.
+
+Each device chooses its mode: reading and writing, reading only (the server is mirrored and local
+changes are discarded), reading on demand, or off. Private tabs, bookmarks, history and settings
+are never synced.
+
+## Atoll for Android
+
+A small browser on the system WebView (`android/`, Kotlin and Jetpack Compose, package
+`de.dasdarki.atoll`) that syncs through the same server:
+
+- Workspaces and islands: a tab overview grouped by island, switching workspaces, creating,
+  renaming, colouring and archiving islands, moving tabs between them.
+- The archive with search; tabs come back into their island or into one made alike, as on the
+  desktop.
+- Quick search over the tabs of every workspace, the private tabs and the archive.
+- Private tabs in a WebView profile of their own that is wiped once the last one closes.
+- An ad and tracker blocker on a hosts list, renewed weekly.
+- Hiding: the content can be kept out of screenshots and the app switcher, and an app lock asks for
+  the fingerprint or screen lock when Atoll comes back to the front.
+- Atoll can be the default browser; links, shared text and web searches from other apps open in a
+  new tab, downloads go through the download manager of the system.
+
+Building needs JDK 21 and the Android SDK with platform 37:
+
+```sh
+cd android
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+`./gradlew :app:testDebugUnitTest` checks the encryption against the same libsodium vectors as the
+desktop, the order keys and the record format.
+
 ## Building
 
 Requirements:
@@ -510,7 +562,11 @@ crates/
   atoll-torrent    torrents through librqbit, tied to the way out and to the network devices
   atoll-plugin     the Luau runtime for extensions, their manifests, permissions and installation
   atoll-engine     CEF integration: off-screen browsers, rendering, input, clipboard bridge
+  atoll-sync       the sync protocol: records, order keys, wire format and the encryption
+  atoll-sync-server  the sync server (axum, Postgres), deployed with Docker on Coolify
+  atoll-sync-client  signing in with Onyx, the keyring and the sync thread of the desktop
   atoll            the application: Slint user interface and the controller
+android/           Atoll for Android, with a Kotlin port of the sync protocol
 ```
 
 - **Rendering**: browsers render off-screen. On Linux each frame arrives as a DMA-BUF, is
@@ -542,6 +598,13 @@ crates/
   lifecycle keeps such busy tabs like pinned ones.
 - **Storage**: structural changes are written to the database first and the in-memory session is
   reloaded from it. The database stays the single source of truth.
+- **Sync**: SQLite triggers note every change of a synced table in an outbox, wherever in the code
+  it happens; they stay silent while changes from the server are written. A sync thread with its
+  own connection sends what rested for two seconds and takes over what other devices changed,
+  woken by an event stream. Order is kept as fractional keys, so moving one tab never rewrites its
+  neighbours; the server keeps the last change of every record and tombstones for removed ones.
+  Pushes name the key they are sealed with, so the server refuses data sealed with a key it no
+  longer keeps.
 
 ## Status
 
@@ -583,3 +646,9 @@ Known limitations:
   other proxy setting of a browser.
 - Under Wayland, new windows are placed by the compositor, not at the point where a tab was
   dropped.
+- Sync covers workspaces, islands, tabs and the archive; bookmarks, history and settings stay on
+  each device. The back history of a tab is not synced either.
+- After signing in on Android, the page of Onyx returns to the app by a delayed redirect, so Chrome
+  first asks which app should open it.
+- Atoll for Android does not archive unused tabs on its own (the desktop does, and the archive is
+  synced), and videos cannot go fullscreen yet.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Atoll</string>
+    <string name="app_name" translatable="false">Atoll</string>
     <string name="default_workspace">Allgemein</string>
     <string name="default_island">Tabs</string>
     <string name="ok">OK</string>
@@ -29,7 +29,6 @@
     <string name="island_color">Farbe</string>
     <string name="close_island">Insel schließen</string>
     <string name="close_island_title">Insel schließen?</string>
-    <string name="close_island_message">„%1$s“ wird mit %2$d Tabs geschlossen.</string>
     <string name="new_workspace">Neuer Workspace</string>
     <string name="rename_workspace">Workspace umbenennen</string>
     <string name="delete_workspace_title">Workspace löschen?</string>
@@ -122,7 +121,6 @@
     <string name="sync_key_changed">Atoll Sync wurde auf einem anderen Gerät neu eingerichtet. Entsperre es mit der neuen Passphrase.</string>
     <string name="sync_passphrase_short">Die Passphrase braucht mindestens %1$d Zeichen.</string>
     <string name="sync_passphrase_mismatch">Die beiden Passphrasen stimmen nicht überein.</string>
-    <string name="sync_not_on">Atoll Sync ist nicht eingeschaltet</string>
     <string name="archive">Archiv</string>
     <string name="archive_search">Archiv durchsuchen</string>
     <string name="archive_empty">Das Archiv ist leer. Tabs und Inseln landen hier über ihr Menü.</string>
@@ -138,7 +136,6 @@
     <string name="archive_tab">Archivieren</string>
     <string name="archive_island">Insel archivieren</string>
     <string name="archive_island_title">Insel archivieren?</string>
-    <string name="archive_island_message">„%1$s“ wandert mit %2$d Tabs ins Archiv. Von dort lässt sie sich wieder zurückholen.</string>
     <string name="archive_action">Archivieren</string>
     <string name="blocker">Blocker</string>
     <string name="blocker_toggle">Werbung und Tracker blockieren</string>
@@ -156,4 +153,12 @@
     <string name="app_lock_unavailable">Dafür braucht das Gerät eine Displaysperre oder einen Fingerabdruck.</string>
     <string name="unlock_app">Entsperren</string>
     <string name="unlock_app_title">Atoll entsperren</string>
+    <plurals name="close_island_message">
+        <item quantity="one">„%1$s“ wird mit einem Tab geschlossen.</item>
+        <item quantity="other">„%1$s“ wird mit %2$d Tabs geschlossen.</item>
+    </plurals>
+    <plurals name="archive_island_message">
+        <item quantity="one">„%1$s“ wandert mit einem Tab ins Archiv. Von dort lässt sie sich wieder zurückholen.</item>
+        <item quantity="other">„%1$s“ wandert mit %2$d Tabs ins Archiv. Von dort lässt sie sich wieder zurückholen.</item>
+    </plurals>
 </resources>

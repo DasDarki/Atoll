@@ -12,6 +12,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
 import androidx.webkit.ProfileStore
@@ -29,6 +30,9 @@ interface PageListener {
 
     /** A page wants to open [url] in a new tab, a link with `target=_blank` for example. */
     fun onOpenInNewTab(source: Long, url: String)
+
+    /** The engine of a page was shut down, out of memory for example; the page is gone. */
+    fun onPageLost(tab: Long)
 
     /** A page went to an address only another app can show; `true` when it was handled. */
     fun onForeignAddress(tab: Long, uri: Uri): Boolean
@@ -175,6 +179,17 @@ class TabViews(context: Context, private val listener: PageListener, private val
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             if (request.isForMainFrame || !blocker.blocks(request.url.host)) return null
             return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+
+        /** Without this the whole app would go down with the engine of one page. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (views[tab] === view) {
+                views.remove(tab)
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                listener.onPageLost(tab)
+            }
+            return true
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {

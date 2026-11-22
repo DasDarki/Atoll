@@ -47,6 +47,15 @@ ID. Everything else wants a token.
 The event stream (`GET /v1/events`) is a long-lived server-sent events response; Traefik passes it
 through as it is, no extra configuration is needed.
 
+## 3. Devices
+
+On the desktop, sign in under Settings, "Konto & Sync", and choose the sync passphrase there. On
+Android, sign in under Settings and unlock with the same passphrase or the recovery key. Both use
+`https://atoll.dasdarki.de` unless another address is entered while signed out.
+
+Updating the server is a redeploy in Coolify. Migrations run when it starts, and older devices keep
+working: fields added to the protocol are optional.
+
 ## Configuration
 
 | Variable | Default | Meaning |

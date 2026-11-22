@@ -575,6 +575,12 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
         }
     }
 
+    /** Makes the page anew from its address when the one in front lost its engine. */
+    override fun onPageLost(tab: Long) {
+        if (tab != mutableActiveTab.value) return
+        viewModelScope.launch { select(tab) }
+    }
+
     override fun onProgress(tab: Long, progress: Int) {
         if (tab == mutableActiveTab.value) mutablePage.value = mutablePage.value.copy(progress = progress)
     }
