@@ -55,6 +55,7 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     private val store = app.store
     private val settings = app.settings
     val account = app.account
+    val sync = app.sync
 
     val views = TabViews(application, this)
 
@@ -106,6 +107,7 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
             val saved = settings.workspace
             showWorkspace(store.allWorkspaces().firstOrNull { it.id == saved }?.id ?: first.id)
         }
+        viewModelScope.launch { sync.applied.collect { follow(it) } }
     }
 
     fun searchUrl(): String = settings.searchUrl
@@ -122,6 +124,28 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
 
     fun show(screen: Screen) {
         mutableScreen.value = screen
+        if (screen == Screen.Settings) {
+            sync.recheckKey()
+            sync.refreshDevices()
+        }
+    }
+
+    private val mutableChoosing = MutableStateFlow(true)
+
+    /** Whether the dialog of the first connection is shown while a choice is pending. */
+    val choosing: StateFlow<Boolean> = mutableChoosing
+
+    fun chooseSync() {
+        mutableChoosing.value = true
+    }
+
+    fun dismissSyncChoice() {
+        mutableChoosing.value = false
+    }
+
+    fun linkSync(choice: de.dasdarki.atoll.sync.Choice) {
+        sync.link(choice)
+        mutableChoosing.value = true
     }
 
     /** Opens what was typed into the address bar in the tab in front, or in a new one. */
@@ -135,7 +159,7 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
         viewModelScope.launch {
             val record = store.tab(tab) ?: return@launch
             store.setPage(tab, url, record.title.takeIf { !record.isBlank })
-            views.obtain(tab, "").loadUrl(url)
+            views.load(tab, url)
             refreshPage()
         }
     }
@@ -259,6 +283,33 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     fun reload() {
         val view = mutableActiveTab.value?.let(views::get) ?: return
         if (mutablePage.value.progress < 100) view.stopLoading() else view.reload()
+    }
+
+    /** Lets the screen follow what another device changed. */
+    private suspend fun follow(applied: de.dasdarki.atoll.sync.Applied) {
+        val workspace = mutableWorkspace.value
+        if (workspace in applied.removedWorkspaces || store.allWorkspaces().none { it.id == workspace }) {
+            showWorkspace(store.ensureWorkspace(text(R.string.default_workspace)).id)
+            return
+        }
+        for (tab in views.liveTabs()) {
+            if (store.tab(tab) == null) {
+                views.close(tab)
+                icons.remove(tab)
+            }
+        }
+        val active = mutableActiveTab.value
+        if (active != null && store.tab(active) == null) {
+            select(store.tabsIn(workspace).firstOrNull()?.id)
+            return
+        }
+        for (tab in applied.movedTabs) {
+            val view = views.get(tab) ?: continue
+            val record = store.tab(tab) ?: continue
+            if (record.url.isEmpty() || view.url == record.url || views.busy(tab)) continue
+            views.load(tab, record.url)
+        }
+        refreshPage()
     }
 
     private suspend fun showWorkspace(workspace: Long) {

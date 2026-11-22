@@ -40,6 +40,8 @@ interface PageListener {
 class TabViews(context: Context, private val listener: PageListener) {
     private val context = MutableContextWrapper(context.applicationContext)
     private val views = LinkedHashMap<Long, WebView>(16, 0.75f, true)
+    private val lastInput = HashMap<Long, Long>()
+    private val lastLoad = HashMap<Long, Long>()
 
     /** Lets dialogs and pickers of the pages appear over [activity]. */
     fun attach(activity: Activity) {
@@ -52,18 +54,38 @@ class TabViews(context: Context, private val listener: PageListener) {
 
     fun get(tab: Long): WebView? = views[tab]
 
+    /** The tabs that have a page right now. */
+    fun liveTabs(): Set<Long> = views.keys.toSet()
+
+    /** Sends the page of [tab] to [url], noting when, so another device does not send it on at once. */
+    fun load(tab: Long, url: String) {
+        lastLoad[tab] = System.currentTimeMillis()
+        obtain(tab, "").loadUrl(url)
+    }
+
+    /** Whether the user just did something in the page of [tab] or it was just sent somewhere. */
+    fun busy(tab: Long): Boolean {
+        val now = System.currentTimeMillis()
+        return now - (lastInput[tab] ?: 0) < QUIET_INPUT || now - (lastLoad[tab] ?: 0) < QUIET_LOAD
+    }
+
     /** The page of [tab], made and loading [url] when it has none. */
     fun obtain(tab: Long, url: String): WebView {
         views[tab]?.let { return it }
         val view = create(tab)
         views[tab] = view
-        if (url.isNotEmpty()) view.loadUrl(url)
+        if (url.isNotEmpty()) {
+            lastLoad[tab] = System.currentTimeMillis()
+            view.loadUrl(url)
+        }
         trim(keep = tab)
         return view
     }
 
     fun close(tab: Long) {
         views.remove(tab)?.let(::destroy)
+        lastInput.remove(tab)
+        lastLoad.remove(tab)
     }
 
     fun closeAllExcept(keep: Set<Long>) {
@@ -96,6 +118,10 @@ class TabViews(context: Context, private val listener: PageListener) {
         settings.javaScriptCanOpenWindowsAutomatically = false
         webViewClient = PageClient(tab)
         webChromeClient = ChromeClient(tab)
+        setOnTouchListener { _, _ ->
+            lastInput[tab] = System.currentTimeMillis()
+            false
+        }
         setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             listener.onDownload(url, userAgent, contentDisposition, mimeType)
         }
@@ -163,5 +189,7 @@ class TabViews(context: Context, private val listener: PageListener) {
 
     private companion object {
         const val MAX_LIVE = 5
+        const val QUIET_INPUT = 10_000L
+        const val QUIET_LOAD = 30_000L
     }
 }

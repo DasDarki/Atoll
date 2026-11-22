@@ -43,7 +43,8 @@ class Account(
     private val serverAddress: () -> String,
 ) {
     private val onyx = Onyx(http)
-    private val vault = TokenVault(context)
+    /** Where the sign-in and the data key of sync are kept. */
+    val vault = TokenVault(context)
     private val pending = context.getSharedPreferences("sign_in", Context.MODE_PRIVATE)
     private val renewing = Mutex()
     private var session: SavedSession? = null

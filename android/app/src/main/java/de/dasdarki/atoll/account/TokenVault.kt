@@ -43,6 +43,20 @@ class TokenVault(context: Context) {
         preferences.edit(commit = true) { remove(SESSION) }
     }
 
+    /** The data key of Atoll Sync unlocked on this device, `null` until it was. */
+    fun loadDataKey(): ByteArray? {
+        val sealed = preferences.getString(DATA_KEY, null) ?: return null
+        return runCatching { Base64.decode(open(sealed), Base64.NO_WRAP) }.getOrNull()
+    }
+
+    fun saveDataKey(bytes: ByteArray) {
+        preferences.edit(commit = true) { putString(DATA_KEY, seal(Base64.encodeToString(bytes, Base64.NO_WRAP))) }
+    }
+
+    fun clearDataKey() {
+        preferences.edit(commit = true) { remove(DATA_KEY) }
+    }
+
     private fun seal(text: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -73,6 +87,7 @@ class TokenVault(context: Context) {
 
     private companion object {
         const val SESSION = "session"
+        const val DATA_KEY = "data_key"
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "atoll-account"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

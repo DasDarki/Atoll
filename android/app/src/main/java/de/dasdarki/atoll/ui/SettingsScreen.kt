@@ -54,6 +54,9 @@ fun SettingsScreen(model: BrowserModel) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             AccountSection(model)
+            if (model.account.state.collectAsState().value is AccountState.SignedIn) {
+                SyncSection(model.sync) { model.chooseSync() }
+            }
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = AtollColors.Border)
             SearchSection(model)
             Spacer(Modifier.height(24.dp))

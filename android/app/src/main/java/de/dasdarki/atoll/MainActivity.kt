@@ -29,6 +29,7 @@ import de.dasdarki.atoll.ui.BrowserModel
 import de.dasdarki.atoll.ui.BrowserScreen
 import de.dasdarki.atoll.ui.Screen
 import de.dasdarki.atoll.ui.SettingsScreen
+import de.dasdarki.atoll.ui.SyncChoiceDialog
 import de.dasdarki.atoll.ui.TabsScreen
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,11 @@ class MainActivity : ComponentActivity() {
                             Screen.Settings -> SettingsScreen(model)
                         }
                     }
+                }
+                val syncStatus by model.sync.status.collectAsState()
+                val choosing by model.choosing.collectAsState()
+                syncStatus.choice?.takeIf { choosing }?.let { choice ->
+                    SyncChoiceDialog(choice, onDismiss = model::dismissSyncChoice, onChoose = model::linkSync)
                 }
                 BackHandler(enabled = screen != Screen.Browser) { model.show(Screen.Browser) }
                 BackHandler(enabled = screen == Screen.Browser) {

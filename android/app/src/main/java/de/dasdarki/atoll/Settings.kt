@@ -31,6 +31,21 @@ class Settings(context: Context) {
         get() = preferences.getLong("workspace", 0)
         set(value) = preferences.edit { putLong("workspace", value) }
 
+    var syncMode: String
+        get() = preferences.getString("sync_mode", null) ?: "read_write"
+        set(value) = preferences.edit { putString("sync_mode", value) }
+
+    /** The name the other devices see, empty for the model of the phone. */
+    var syncDeviceName: String
+        get() = preferences.getString("sync_device_name", null).orEmpty()
+        set(value) = preferences.edit { putString("sync_device_name", value.trim()) }
+
+    /** The id of this device for the sync server, made up once. */
+    val syncDeviceId: String
+        get() = preferences.getString("sync_device_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            preferences.edit(commit = true) { putString("sync_device_id", it) }
+        }
+
     fun activeTab(workspace: Long): Long? =
         preferences.getLong("active_tab_$workspace", 0).takeIf { it != 0L }
 

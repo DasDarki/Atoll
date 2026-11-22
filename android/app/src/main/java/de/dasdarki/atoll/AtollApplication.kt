@@ -4,6 +4,7 @@ import android.app.Application
 import de.dasdarki.atoll.account.Account
 import de.dasdarki.atoll.data.AtollDatabase
 import de.dasdarki.atoll.data.BrowserStore
+import de.dasdarki.atoll.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +24,11 @@ class AtollApplication : Application() {
 
     val settings by lazy { Settings(this) }
 
-    val store by lazy { BrowserStore(AtollDatabase.open(this)) }
+    val database by lazy { AtollDatabase.open(this) }
+
+    val store by lazy { BrowserStore(database) }
 
     val account by lazy { Account(this, http, scope) { settings.syncServer }.also { it.resume() } }
+
+    val sync by lazy { SyncManager(this) }
 }
