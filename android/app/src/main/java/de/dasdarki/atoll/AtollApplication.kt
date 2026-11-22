@@ -3,6 +3,7 @@ package de.dasdarki.atoll
 import android.app.Application
 import de.dasdarki.atoll.account.Account
 import de.dasdarki.atoll.data.AtollDatabase
+import de.dasdarki.atoll.browser.HostBlocker
 import de.dasdarki.atoll.data.BrowserStore
 import de.dasdarki.atoll.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -31,4 +32,6 @@ class AtollApplication : Application() {
     val account by lazy { Account(this, http, scope) { settings.syncServer }.also { it.resume() } }
 
     val sync by lazy { SyncManager(this) }
+
+    val blocker by lazy { HostBlocker(this, http, scope).also { it.enabled = settings.blockerEnabled; it.start() } }
 }

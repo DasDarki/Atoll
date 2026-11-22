@@ -8,6 +8,7 @@ class BrowserStore(private val database: AtollDatabase) {
     private val workspaces = database.workspaces()
     private val islands = database.islands()
     private val tabs = database.tabs()
+    private val archive = database.archive()
 
     fun observeWorkspaces(): Flow<List<WorkspaceEntity>> = workspaces.observeAll()
 
@@ -141,6 +142,174 @@ class BrowserStore(private val database: AtollDatabase) {
         val now = System.currentTimeMillis()
         tabs.touch(id, now)
         touchIsland(tab.islandId, now)
+    }
+
+    fun observeArchivedWorkspaces(): Flow<List<ArchivedWorkspaceEntity>> = archive.observeWorkspaces()
+
+    fun observeArchivedIslands(): Flow<List<ArchivedIslandEntity>> = archive.observeIslands()
+
+    fun observeArchivedTabs(): Flow<List<ArchivedTabEntity>> = archive.observeTabs()
+
+    /** Open tabs of every workspace whose address or title contains [text]. */
+    suspend fun searchTabs(text: String, limit: Int): List<TabEntity> = tabs.search("%$text%", limit)
+
+    suspend fun searchArchive(text: String, limit: Int): List<ArchivedTabEntity> = archive.search("%$text%", limit)
+
+    /**
+     * Moves tabs into the archive, the same way as on the desktop: each keeps a copy of its island
+     * and workspace and the place it had, so it can come back where it was.
+     */
+    suspend fun archiveTabs(ids: List<Long>, unused: Boolean = false) = database.withTransaction {
+        val now = System.currentTimeMillis()
+        for (id in ids) {
+            val tab = tabs.byId(id) ?: continue
+            val island = islands.byId(tab.islandId) ?: continue
+            val workspace = workspaces.byId(island.workspaceId) ?: continue
+            val archivedWorkspace = rememberWorkspace(workspace)
+            val archivedIsland = rememberIsland(archivedWorkspace, island)
+            archive.insertTab(
+                ArchivedTabEntity(
+                    archivedIslandId = archivedIsland,
+                    url = tab.url,
+                    title = tab.title,
+                    position = tab.position,
+                    pinned = tab.pinned,
+                    lastUsedAt = tab.lastUsedAt,
+                    createdAt = tab.createdAt,
+                    archivedAt = now,
+                    unused = unused,
+                ),
+            )
+            tabs.delete(id)
+            renumberTabs(tab.islandId)
+        }
+    }
+
+    /** Archives every tab of an island and removes the island. */
+    suspend fun archiveIsland(id: Long) = database.withTransaction {
+        archiveTabs(tabs.allInIsland(id).map { it.id })
+        deleteIsland(id)
+    }
+
+    /** Brings an archived tab back into its island, or into one made alike; returns the new tab. */
+    suspend fun restoreArchivedTab(id: Long): Long? = database.withTransaction {
+        val archived = archive.tab(id) ?: return@withTransaction null
+        val island = islandFor(archived.archivedIslandId)
+        val now = System.currentTimeMillis()
+        val siblings = tabs.allInIsland(island)
+        val index = archived.position.coerceIn(0, siblings.size)
+        val tab = tabs.insert(
+            TabEntity(
+                islandId = island,
+                url = archived.url,
+                title = archived.title,
+                position = index,
+                pinned = archived.pinned,
+                lastUsedAt = now,
+                createdAt = archived.createdAt,
+            ),
+        )
+        val shifted = siblings.drop(index).map { it.copy(position = it.position + 1) }
+        if (shifted.isNotEmpty()) tabs.updateAll(shifted)
+        touchIsland(island, now)
+        archive.deleteTab(id)
+        forgetEmptyCopies()
+        tab
+    }
+
+    /** Brings back every tab of an archived island, the last one archived first, so the order returns. */
+    suspend fun restoreArchivedIsland(id: Long): List<Long> = database.withTransaction {
+        archive.tabsOfIsland(id).mapNotNull { restoreArchivedTab(it) }
+    }
+
+    suspend fun restoreArchivedWorkspace(id: Long): List<Long> = database.withTransaction {
+        archive.islandsOfWorkspace(id).flatMap { restoreArchivedIsland(it) }
+    }
+
+    suspend fun deleteArchivedTab(id: Long) = database.withTransaction {
+        archive.deleteTab(id)
+        forgetEmptyCopies()
+    }
+
+    suspend fun deleteArchivedIsland(id: Long) = database.withTransaction {
+        archive.deleteIsland(id)
+        forgetEmptyCopies()
+    }
+
+    suspend fun deleteArchivedWorkspace(id: Long) = archive.deleteWorkspace(id)
+
+    private suspend fun rememberWorkspace(workspace: WorkspaceEntity): Long {
+        val known = archive.workspaceCopyOf(workspace.id)
+        if (known != null) {
+            archive.updateWorkspace(known.copy(name = workspace.name, position = workspace.position))
+            return known.id
+        }
+        return archive.insertWorkspace(
+            ArchivedWorkspaceEntity(workspaceId = workspace.id, name = workspace.name, position = workspace.position),
+        )
+    }
+
+    private suspend fun rememberIsland(archivedWorkspace: Long, island: IslandEntity): Long {
+        val known = archive.islandCopyOf(island.id)
+        if (known != null) {
+            archive.updateIsland(
+                known.copy(
+                    archivedWorkspaceId = archivedWorkspace,
+                    name = island.name,
+                    color = island.color,
+                    position = island.position,
+                ),
+            )
+            forgetEmptyCopies()
+            return known.id
+        }
+        return archive.insertIsland(
+            ArchivedIslandEntity(
+                archivedWorkspaceId = archivedWorkspace,
+                islandId = island.id,
+                name = island.name,
+                color = island.color,
+                position = island.position,
+            ),
+        )
+    }
+
+    /** The island an archived island stands for, made alike at its old place when it is gone. */
+    private suspend fun islandFor(archivedIsland: Long): Long {
+        val copy = archive.island(archivedIsland) ?: error("archived island $archivedIsland is gone")
+        copy.islandId?.let { return it }
+        val workspace = workspaceFor(copy.archivedWorkspaceId)
+        val existing = islands.allIn(workspace)
+        val index = copy.position.coerceIn(0, existing.size)
+        val island = islands.insert(
+            IslandEntity(
+                workspaceId = workspace,
+                name = copy.name,
+                position = index,
+                color = copy.color,
+                lastUsedAt = System.currentTimeMillis(),
+            ),
+        )
+        val shifted = existing.drop(index).map { it.copy(position = it.position + 1) }
+        if (shifted.isNotEmpty()) islands.updateAll(shifted)
+        archive.updateIsland(copy.copy(islandId = island))
+        return island
+    }
+
+    private suspend fun workspaceFor(archivedWorkspace: Long): Long {
+        val copy = archive.workspace(archivedWorkspace) ?: error("archived workspace $archivedWorkspace is gone")
+        copy.workspaceId?.let { return it }
+        val all = workspaces.all()
+        val index = copy.position.coerceIn(0, all.size)
+        val workspace = workspaces.insert(WorkspaceEntity(name = copy.name, position = index))
+        all.drop(index).forEach { workspaces.update(it.copy(position = it.position + 1)) }
+        archive.updateWorkspace(copy.copy(workspaceId = workspace))
+        return workspace
+    }
+
+    private suspend fun forgetEmptyCopies() {
+        archive.forgetEmptyIslands()
+        archive.forgetEmptyWorkspaces()
     }
 
     private suspend fun touchIsland(id: Long, at: Long) {

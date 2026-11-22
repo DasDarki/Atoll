@@ -41,7 +41,7 @@ import de.dasdarki.atoll.SearchEngines
 import de.dasdarki.atoll.account.AccountState
 
 @Composable
-fun SettingsScreen(model: BrowserModel) {
+fun SettingsScreen(model: BrowserModel, canLock: Boolean, onEnableLock: () -> Unit) {
     Column(Modifier.fillMaxSize().background(AtollColors.Background)) {
         Row(
             Modifier.fillMaxWidth().background(AtollColors.Chrome).padding(4.dp),
@@ -59,6 +59,10 @@ fun SettingsScreen(model: BrowserModel) {
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = AtollColors.Border)
             SearchSection(model)
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = AtollColors.Border)
+            BlockerSection(model)
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = AtollColors.Border)
+            HideSection(model, canLock, onEnableLock)
             Spacer(Modifier.height(24.dp))
         }
     }

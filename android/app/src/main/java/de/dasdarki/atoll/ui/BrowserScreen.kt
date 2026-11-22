@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -146,25 +149,25 @@ private fun AddressBar(model: BrowserModel, page: PageState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val icon = when {
+                page.isPrivate -> Icons.Filled.VisibilityOff
                 focused || page.url.isEmpty() -> Icons.Filled.Search
                 page.url.startsWith("https://") -> Icons.Filled.Lock
                 else -> Icons.Filled.Public
             }
-            Icon(icon, contentDescription = null, tint = AtollColors.TextMuted, modifier = Modifier.size(16.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (page.isPrivate) AtollColors.AccentCyan else AtollColors.TextMuted,
+                modifier = Modifier.size(16.dp),
+            )
             Spacer(Modifier.size(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                val shown = if (focused) value else TextFieldValue(if (page.url.isEmpty()) "" else displayHost(page.url))
-                if (shown.text.isEmpty()) {
-                    Text(
-                        stringResource(R.string.address_hint),
-                        color = AtollColors.TextFaint,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                    )
+                if (focused && value.text.isEmpty()) {
+                    Text(stringResource(R.string.address_hint), color = AtollColors.TextFaint, fontSize = 15.sp, maxLines = 1)
                 }
                 BasicTextField(
-                    value = shown,
-                    onValueChange = { value = it },
+                    value = value,
+                    onValueChange = { if (focused) value = it },
                     singleLine = true,
                     textStyle = TextStyle(color = AtollColors.Text, fontSize = 15.sp),
                     cursorBrush = SolidColor(AtollColors.Accent),
@@ -175,6 +178,7 @@ private fun AddressBar(model: BrowserModel, page: PageState) {
                     }),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .alpha(if (focused) 1f else 0f)
                         .focusRequester(focus)
                         .onFocusChanged { state ->
                             if (state.isFocused && !focused) {
@@ -184,6 +188,21 @@ private fun AddressBar(model: BrowserModel, page: PageState) {
                             focused = state.isFocused
                         },
                 )
+                if (!focused) {
+                    Text(
+                        if (page.url.isEmpty()) stringResource(R.string.address_hint) else displayHost(page.url),
+                        color = if (page.url.isEmpty()) AtollColors.TextFaint else AtollColors.Text,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(interactionSource = null, indication = null) {
+                                value = TextFieldValue(page.url, TextRange(0, page.url.length))
+                                focus.requestFocus()
+                            },
+                    )
+                }
             }
             if (focused && value.text.isNotEmpty()) {
                 IconButton(onClick = { value = TextFieldValue("") }, modifier = Modifier.size(32.dp)) {
@@ -224,6 +243,9 @@ private fun BottomBar(model: BrowserModel, page: PageState, tabCount: Int) {
         IconButton(onClick = model::newTab) {
             Icon(Icons.Filled.Add, stringResource(R.string.new_tab))
         }
+        IconButton(onClick = { model.show(Screen.Search) }) {
+            Icon(Icons.Filled.Search, stringResource(R.string.quick_search))
+        }
         IconButton(onClick = { model.show(Screen.Tabs) }) {
             Box(
                 Modifier
@@ -256,6 +278,22 @@ private fun BottomBar(model: BrowserModel, page: PageState, tabCount: Int) {
                         },
                     )
                 }
+                if (model.views.privateTabsSupported) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.new_private_tab)) },
+                        onClick = {
+                            menu = false
+                            model.newPrivateTab()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.archive)) },
+                    onClick = {
+                        menu = false
+                        model.show(Screen.Archive)
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.settings)) },
                     onClick = {

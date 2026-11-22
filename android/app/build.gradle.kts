@@ -60,6 +60,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.bouncycastle)
     implementation(libs.work.runtime)
+    implementation(libs.biometric)
+    implementation(libs.fragment)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -67,6 +68,8 @@ private sealed interface Prompt {
     data class ColorIsland(val island: IslandEntity) : Prompt
 
     data class CloseIsland(val island: IslandEntity, val tabs: Int) : Prompt
+
+    data class ArchiveIsland(val island: IslandEntity, val tabs: Int) : Prompt
 }
 
 @Composable
@@ -75,6 +78,7 @@ fun TabsScreen(model: BrowserModel) {
     val workspace by model.workspace.collectAsState()
     val islands by model.islands.collectAsState()
     val activeTab by model.activeTab.collectAsState()
+    val privateTabs by model.privateTabs.collectAsState()
     var prompt by remember { mutableStateOf<Prompt?>(null) }
 
     Column(Modifier.fillMaxSize().background(AtollColors.Background)) {
@@ -87,6 +91,21 @@ fun TabsScreen(model: BrowserModel) {
             onDelete = { prompt = Prompt.DeleteWorkspace(it) },
         )
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
+            if (privateTabs.isNotEmpty()) {
+                item(key = "private") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, top = 14.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.VisibilityOff, null, tint = AtollColors.AccentCyan, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.private_tabs), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                items(privateTabs, key = { "private-${it.id}" }) { tab ->
+                    PrivateTabRow(tab, tab.id == activeTab, model)
+                }
+            }
             if (islands.isEmpty()) {
                 item {
                     Text(
@@ -105,6 +124,7 @@ fun TabsScreen(model: BrowserModel) {
                         onRename = { prompt = Prompt.RenameIsland(group.island) },
                         onColor = { prompt = Prompt.ColorIsland(group.island) },
                         onClose = { prompt = Prompt.CloseIsland(group.island, group.tabs.size) },
+                        onArchive = { prompt = Prompt.ArchiveIsland(group.island, group.tabs.size) },
                     )
                 }
                 if (!group.island.collapsed) {
@@ -161,6 +181,15 @@ fun TabsScreen(model: BrowserModel) {
             }
         is Prompt.ColorIsland -> ColorDialog(current.island.color, { prompt = null }) {
             model.setIslandColor(current.island.id, it)
+            prompt = null
+        }
+        is Prompt.ArchiveIsland -> ConfirmDialog(
+            title = stringResource(R.string.archive_island_title),
+            message = stringResource(R.string.archive_island_message, current.island.name, current.tabs),
+            confirm = stringResource(R.string.archive_action),
+            onDismiss = { prompt = null },
+        ) {
+            model.archiveIsland(current.island.id)
             prompt = null
         }
         is Prompt.CloseIsland -> ConfirmDialog(
@@ -232,6 +261,7 @@ private fun IslandHeader(
     onRename: () -> Unit,
     onColor: () -> Unit,
     onClose: () -> Unit,
+    onArchive: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -274,6 +304,10 @@ private fun IslandHeader(
                 DropdownMenuItem(text = { Text(stringResource(R.string.island_color)) }, onClick = {
                     menu = false
                     onColor()
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.archive_island)) }, onClick = {
+                    menu = false
+                    onArchive()
                 })
                 DropdownMenuItem(text = { Text(stringResource(R.string.close_island)) }, onClick = {
                     menu = false
@@ -333,6 +367,10 @@ private fun TabRow(tab: TabEntity, model: BrowserModel, active: Boolean, islands
                     moving = true
                 })
             }
+            DropdownMenuItem(text = { Text(stringResource(R.string.archive_tab)) }, onClick = {
+                menu = false
+                model.archiveTab(tab.id)
+            })
             DropdownMenuItem(text = { Text(stringResource(R.string.close_tab)) }, onClick = {
                 menu = false
                 model.closeTab(tab.id)
@@ -349,6 +387,31 @@ private fun TabRow(tab: TabEntity, model: BrowserModel, active: Boolean, islands
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PrivateTabRow(tab: PrivateTab, active: Boolean, model: BrowserModel) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .background(if (active) AtollColors.Selected else AtollColors.Background, RoundedCornerShape(8.dp))
+            .combinedClickableCompat(onClick = { model.selectTab(tab.id) }, onLongClick = {})
+            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = AtollColors.AccentCyan, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(12.dp))
+        Text(
+            tab.title ?: if (tab.url.isEmpty()) stringResource(R.string.new_private_tab) else displayHost(tab.url),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        IconButton(onClick = { model.closeTab(tab.id) }) {
+            Icon(Icons.Filled.Close, stringResource(R.string.close_tab), tint = AtollColors.TextMuted)
         }
     }
 }

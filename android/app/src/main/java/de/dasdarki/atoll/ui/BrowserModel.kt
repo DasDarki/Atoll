@@ -20,6 +20,9 @@ import de.dasdarki.atoll.R
 import de.dasdarki.atoll.browser.PageListener
 import de.dasdarki.atoll.browser.TabViews
 import de.dasdarki.atoll.browser.resolveAddress
+import de.dasdarki.atoll.data.ArchivedIslandEntity
+import de.dasdarki.atoll.data.ArchivedTabEntity
+import de.dasdarki.atoll.data.ArchivedWorkspaceEntity
 import de.dasdarki.atoll.data.IslandEntity
 import de.dasdarki.atoll.data.TabEntity
 import de.dasdarki.atoll.data.WorkspaceEntity
@@ -44,9 +47,26 @@ data class PageState(
     val progress: Int = 100,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
+    val isPrivate: Boolean = false,
 )
 
-enum class Screen { Browser, Tabs, Settings }
+enum class Screen { Browser, Tabs, Settings, Archive, Search }
+
+/** A private tab: it lives only in memory and in a profile of its own, and never reaches the database. */
+data class PrivateTab(val id: Long, val url: String = "", val title: String? = null)
+
+/** An archived island with its tabs, for the archive screen. */
+data class ArchivedIslandGroup(val island: ArchivedIslandEntity, val tabs: List<ArchivedTabEntity>)
+
+/** An archived workspace with its islands. */
+data class ArchivedWorkspaceGroup(val workspace: ArchivedWorkspaceEntity, val islands: List<ArchivedIslandGroup>)
+
+/** What the quick search found. */
+data class SearchResults(
+    val tabs: List<TabEntity> = emptyList(),
+    val privateTabs: List<PrivateTab> = emptyList(),
+    val archived: List<ArchivedTabEntity> = emptyList(),
+)
 
 /** The browser of the app: workspaces, islands and tabs from the database and the live pages. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,8 +76,63 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     private val settings = app.settings
     val account = app.account
     val sync = app.sync
+    val blocker = app.blocker
 
-    val views = TabViews(application, this)
+    private val mutableProtectContent = MutableStateFlow(settings.protectContent)
+
+    /** Whether the content stays out of screenshots and the app switcher. */
+    val protectContent: StateFlow<Boolean> = mutableProtectContent
+
+    private val mutableAppLock = MutableStateFlow(settings.appLock)
+
+    /** Whether Atoll asks for the fingerprint or screen lock when it comes back to the front. */
+    val appLock: StateFlow<Boolean> = mutableAppLock
+
+    fun setProtectContent(protect: Boolean) {
+        settings.protectContent = protect
+        mutableProtectContent.value = protect
+    }
+
+    fun setAppLock(lock: Boolean) {
+        settings.appLock = lock
+        mutableAppLock.value = lock
+    }
+
+    fun setBlockerEnabled(enabled: Boolean) {
+        settings.blockerEnabled = enabled
+        blocker.enabled = enabled
+    }
+
+    fun blockerEnabled(): Boolean = settings.blockerEnabled
+
+    val views = TabViews(application, this, app.blocker)
+
+    private val mutablePrivateTabs = MutableStateFlow<List<PrivateTab>>(emptyList())
+    val privateTabs: StateFlow<List<PrivateTab>> = mutablePrivateTabs
+    private var nextPrivateId = -1L
+
+    private val archiveQuery = MutableStateFlow("")
+
+    /** The archive, filtered by what was typed into its search field. */
+    val archive: StateFlow<List<ArchivedWorkspaceGroup>> = combine(
+        store.observeArchivedWorkspaces(),
+        store.observeArchivedIslands(),
+        store.observeArchivedTabs(),
+        archiveQuery,
+    ) { workspaces, islands, tabs, query ->
+        val wanted = tabs.filter { tab ->
+            query.isBlank() || tab.url.contains(query, ignoreCase = true) || tab.title?.contains(query, ignoreCase = true) == true
+        }.groupBy { it.archivedIslandId }
+        workspaces.mapNotNull { workspace ->
+            val groups = islands.filter { it.archivedWorkspaceId == workspace.id }
+                .mapNotNull { island -> wanted[island.id]?.let { ArchivedIslandGroup(island, it) } }
+            groups.takeIf { it.isNotEmpty() }?.let { ArchivedWorkspaceGroup(workspace, it) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    private val mutableSearch = MutableStateFlow(SearchResults())
+    val searchResults: StateFlow<SearchResults> = mutableSearch
+    private var searchJob: kotlinx.coroutines.Job? = null
 
     private val mutableWorkspace = MutableStateFlow(0L)
     val workspace: StateFlow<Long> = mutableWorkspace
@@ -157,17 +232,104 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
             return
         }
         viewModelScope.launch {
-            val record = store.tab(tab) ?: return@launch
-            store.setPage(tab, url, record.title.takeIf { !record.isBlank })
+            if (tab < 0) {
+                updatePrivate(tab, url, null)
+            } else {
+                val record = store.tab(tab) ?: return@launch
+                store.setPage(tab, url, record.title.takeIf { !record.isBlank })
+            }
             views.load(tab, url)
             refreshPage()
         }
     }
 
+    fun setArchiveQuery(query: String) {
+        archiveQuery.value = query
+    }
+
+    /** Looks through the tabs of every workspace, the private ones and the archive. */
+    fun search(query: String) {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            val text = query.trim()
+            mutableSearch.value = if (text.isEmpty()) {
+                SearchResults()
+            } else {
+                SearchResults(
+                    tabs = store.searchTabs(text, SEARCH_LIMIT),
+                    privateTabs = mutablePrivateTabs.value.filter {
+                        it.url.contains(text, ignoreCase = true) || it.title?.contains(text, ignoreCase = true) == true
+                    },
+                    archived = store.searchArchive(text, SEARCH_LIMIT),
+                )
+            }
+        }
+    }
+
+    /** Opens an empty private tab and lets the address bar take the keyboard. */
+    fun newPrivateTab() {
+        val tab = PrivateTab(nextPrivateId--)
+        mutablePrivateTabs.value += tab
+        viewModelScope.launch {
+            select(tab.id)
+            mutableScreen.value = Screen.Browser
+            focusRequests.trySend(Unit)
+        }
+    }
+
+    /** Moves a tab into the archive; the one in front hands over to the nearest that stays. */
+    fun archiveTab(tab: Long) {
+        viewModelScope.launch {
+            val successor = if (mutableActiveTab.value == tab) successorOf(tab) else mutableActiveTab.value
+            views.close(tab)
+            icons.remove(tab)
+            store.archiveTabs(listOf(tab))
+            if (mutableActiveTab.value == tab) select(successor)
+        }
+    }
+
+    fun archiveIsland(island: Long) {
+        viewModelScope.launch {
+            val group = islands.value.firstOrNull { it.island.id == island } ?: return@launch
+            val closesActive = group.tabs.any { it.id == mutableActiveTab.value }
+            group.tabs.forEach { views.close(it.id) }
+            store.archiveIsland(island)
+            if (closesActive) select(store.tabsIn(mutableWorkspace.value).firstOrNull()?.id)
+        }
+    }
+
+    /** Brings an archived tab back and shows it. */
+    fun restoreArchivedTab(id: Long) {
+        viewModelScope.launch {
+            store.restoreArchivedTab(id)?.let { selectTab(it) }
+        }
+    }
+
+    fun restoreArchivedIsland(id: Long) {
+        viewModelScope.launch { store.restoreArchivedIsland(id) }
+    }
+
+    fun restoreArchivedWorkspace(id: Long) {
+        viewModelScope.launch { store.restoreArchivedWorkspace(id) }
+    }
+
+    fun deleteArchivedTab(id: Long) {
+        viewModelScope.launch { store.deleteArchivedTab(id) }
+    }
+
+    fun deleteArchivedIsland(id: Long) {
+        viewModelScope.launch { store.deleteArchivedIsland(id) }
+    }
+
+    fun deleteArchivedWorkspace(id: Long) {
+        viewModelScope.launch { store.deleteArchivedWorkspace(id) }
+    }
+
     /** Opens an empty tab after the one in front and lets the address bar take the keyboard. */
     fun newTab() {
         viewModelScope.launch {
-            val tab = store.newTab(mutableWorkspace.value, mutableActiveTab.value, "", text(R.string.default_island))
+            val after = mutableActiveTab.value?.takeIf { it > 0 }
+            val tab = store.newTab(mutableWorkspace.value, after, "", text(R.string.default_island))
             select(tab)
             mutableScreen.value = Screen.Browser
             focusRequests.trySend(Unit)
@@ -176,6 +338,15 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
 
     /** Opens [url] in a new tab in front, as for a link from another app. */
     fun openInNewTab(url: String, after: Long? = mutableActiveTab.value) {
+        if (after != null && after < 0) {
+            val tab = PrivateTab(nextPrivateId--, url)
+            mutablePrivateTabs.value += tab
+            viewModelScope.launch {
+                select(tab.id)
+                mutableScreen.value = Screen.Browser
+            }
+            return
+        }
         viewModelScope.launch {
             val tab = store.newTab(mutableWorkspace.value, after, url, text(R.string.default_island))
             select(tab)
@@ -185,6 +356,11 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
 
     fun selectTab(tab: Long) {
         viewModelScope.launch {
+            if (tab < 0) {
+                select(tab)
+                mutableScreen.value = Screen.Browser
+                return@launch
+            }
             val workspace = store.workspaceOfTab(tab) ?: return@launch
             if (workspace != mutableWorkspace.value) {
                 settings.setActiveTab(workspace, tab)
@@ -197,6 +373,10 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     }
 
     fun closeTab(tab: Long) {
+        if (tab < 0) {
+            closePrivateTab(tab)
+            return
+        }
         viewModelScope.launch {
             val successor = if (mutableActiveTab.value == tab) successorOf(tab) else mutableActiveTab.value
             views.close(tab)
@@ -292,14 +472,14 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
             showWorkspace(store.ensureWorkspace(text(R.string.default_workspace)).id)
             return
         }
-        for (tab in views.liveTabs()) {
+        for (tab in views.liveTabs().filter { it > 0 }) {
             if (store.tab(tab) == null) {
                 views.close(tab)
                 icons.remove(tab)
             }
         }
         val active = mutableActiveTab.value
-        if (active != null && store.tab(active) == null) {
+        if (active != null && active > 0 && store.tab(active) == null) {
             select(store.tabsIn(workspace).firstOrNull()?.id)
             return
         }
@@ -320,8 +500,35 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
         select(remembered ?: tabs.firstOrNull()?.id)
     }
 
+    private fun closePrivateTab(tab: Long) {
+        val remaining = mutablePrivateTabs.value.filter { it.id != tab }
+        mutablePrivateTabs.value = remaining
+        views.close(tab)
+        icons.remove(tab)
+        if (mutableActiveTab.value == tab) {
+            viewModelScope.launch {
+                val workspace = mutableWorkspace.value
+                val next = remaining.lastOrNull()?.id
+                    ?: settings.activeTab(workspace)?.takeIf { store.tab(it) != null }
+                    ?: store.tabsIn(workspace).firstOrNull()?.id
+                select(next)
+            }
+        }
+    }
+
+    private fun updatePrivate(tab: Long, url: String, title: String?) {
+        mutablePrivateTabs.value = mutablePrivateTabs.value.map {
+            if (it.id == tab) it.copy(url = url, title = title ?: it.title.takeIf { _ -> it.url == url }) else it
+        }
+    }
+
     private suspend fun select(tab: Long?) {
         mutableActiveTab.value = tab
+        if (tab != null && tab < 0) {
+            views.obtain(tab, mutablePrivateTabs.value.firstOrNull { it.id == tab }?.url.orEmpty())
+            refreshPage()
+            return
+        }
         settings.setActiveTab(mutableWorkspace.value, tab)
         if (tab != null) {
             val record = store.tab(tab)
@@ -344,10 +551,12 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     private suspend fun refreshPage() {
         val tab = mutableActiveTab.value
         val view = tab?.let(views::get)
-        val record = tab?.let { store.tab(it) }
+        val record = tab?.takeIf { it > 0 }?.let { store.tab(it) }
+        val private = tab?.takeIf { it < 0 }?.let { id -> mutablePrivateTabs.value.firstOrNull { it.id == id } }
         mutablePage.value = PageState(
-            url = view?.url ?: record?.url.orEmpty(),
-            title = view?.title ?: record?.title,
+            url = view?.url ?: record?.url ?: private?.url.orEmpty(),
+            title = view?.title ?: record?.title ?: private?.title,
+            isPrivate = private != null,
             progress = view?.progress ?: 100,
             canGoBack = view?.canGoBack() == true,
             canGoForward = view?.canGoForward() == true,
@@ -355,6 +564,11 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     }
 
     override fun onPage(tab: Long, url: String, title: String?) {
+        if (tab < 0) {
+            updatePrivate(tab, url, title?.takeIf { it.isNotBlank() && it != url })
+            if (tab == mutableActiveTab.value) viewModelScope.launch { refreshPage() }
+            return
+        }
         viewModelScope.launch {
             store.setPage(tab, url, title?.takeIf { it.isNotBlank() && it != url })
             if (tab == mutableActiveTab.value) refreshPage()
@@ -426,4 +640,8 @@ class BrowserModel(application: Application) : AndroidViewModel(application), Pa
     }
 
     private fun text(id: Int): String = app.getString(id)
+
+    private companion object {
+        const val SEARCH_LIMIT = 40
+    }
 }

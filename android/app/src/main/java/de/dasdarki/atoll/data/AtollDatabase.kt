@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OutboxEntity::class,
         SyncControlEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AtollDatabase : RoomDatabase() {
@@ -28,16 +28,23 @@ abstract class AtollDatabase : RoomDatabase() {
 
     abstract fun tabs(): TabDao
 
+    abstract fun archive(): ArchiveDao
+
     companion object {
         fun open(context: Context): AtollDatabase =
             Room.databaseBuilder(context, AtollDatabase::class.java, "atoll.db")
-                .addMigrations(SyncMigration)
+                .addMigrations(SyncMigration, TriggerMigration)
                 .addCallback(
                     object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) = SyncSchema.create(db)
                     },
                 )
                 .build()
+
+        /** Replaces the outbox triggers of version 2, which a write of Room could abort. */
+        private val TriggerMigration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = SyncSchema.create(db)
+        }
 
         /** Adds the archive, the outbox and its triggers to a database of the first version. */
         private val SyncMigration = object : Migration(1, 2) {

@@ -46,6 +46,21 @@ class Settings(context: Context) {
             preferences.edit(commit = true) { putString("sync_device_id", it) }
         }
 
+    /** Whether ads and trackers are blocked by host. */
+    var blockerEnabled: Boolean
+        get() = preferences.getBoolean("blocker_enabled", true)
+        set(value) = preferences.edit { putBoolean("blocker_enabled", value) }
+
+    /** Keeps the content out of screenshots and the app switcher. */
+    var protectContent: Boolean
+        get() = preferences.getBoolean("protect_content", false)
+        set(value) = preferences.edit { putBoolean("protect_content", value) }
+
+    /** Asks for the fingerprint or the screen lock whenever Atoll comes back to the front. */
+    var appLock: Boolean
+        get() = preferences.getBoolean("app_lock", false)
+        set(value) = preferences.edit { putBoolean("app_lock", value) }
+
     fun activeTab(workspace: Long): Long? =
         preferences.getLong("active_tab_$workspace", 0).takeIf { it != 0L }
 

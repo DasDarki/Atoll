@@ -12,7 +12,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 
 /** What the pages tell the app. Every call comes on the main thread. */
 interface PageListener {
@@ -37,7 +42,7 @@ interface PageListener {
  * The engine instances of the tabs. Only the most recently used few keep a page; the others are
  * made anew from their address when they are shown again, like sleeping tabs on the desktop.
  */
-class TabViews(context: Context, private val listener: PageListener) {
+class TabViews(context: Context, private val listener: PageListener, private val blocker: HostBlocker) {
     private val context = MutableContextWrapper(context.applicationContext)
     private val views = LinkedHashMap<Long, WebView>(16, 0.75f, true)
     private val lastInput = HashMap<Long, Long>()
@@ -50,6 +55,10 @@ class TabViews(context: Context, private val listener: PageListener) {
 
     fun detach() {
         context.baseContext = context.applicationContext
+    }
+
+    init {
+        forgetPrivateProfile()
     }
 
     fun get(tab: Long): WebView? = views[tab]
@@ -69,10 +78,14 @@ class TabViews(context: Context, private val listener: PageListener) {
         return now - (lastInput[tab] ?: 0) < QUIET_INPUT || now - (lastLoad[tab] ?: 0) < QUIET_LOAD
     }
 
-    /** The page of [tab], made and loading [url] when it has none. */
+    /** Whether private tabs can have a profile of their own here; without it there are none. */
+    val privateTabsSupported: Boolean
+        get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+
+    /** The page of [tab], made and loading [url] when it has none. Private tabs have negative ids. */
     fun obtain(tab: Long, url: String): WebView {
         views[tab]?.let { return it }
-        val view = create(tab)
+        val view = create(tab, private = tab < 0)
         views[tab] = view
         if (url.isNotEmpty()) {
             lastLoad[tab] = System.currentTimeMillis()
@@ -83,9 +96,26 @@ class TabViews(context: Context, private val listener: PageListener) {
     }
 
     fun close(tab: Long) {
-        views.remove(tab)?.let(::destroy)
+        views.remove(tab)?.let { destroy(it, private = tab < 0) }
         lastInput.remove(tab)
         lastLoad.remove(tab)
+        if (tab < 0 && views.keys.none { it < 0 }) forgetPrivateProfile()
+    }
+
+    /**
+     * Throws away the cookies, storage and cache of every private tab, once none is open. The
+     * profile itself can only be deleted while no page of this run used it, so it is emptied here
+     * and deleted when Atoll starts or before the next private tab.
+     */
+    private fun forgetPrivateProfile() {
+        if (!privateTabsSupported || views.keys.any { it < 0 }) return
+        val store = ProfileStore.getInstance()
+        if (PRIVATE_PROFILE !in store.allProfileNames) return
+        if (runCatching { store.deleteProfile(PRIVATE_PROFILE) }.isSuccess) return
+        store.getProfile(PRIVATE_PROFILE)?.let { profile ->
+            profile.cookieManager.removeAllCookies(null)
+            profile.webStorage.deleteAllData()
+        }
     }
 
     fun closeAllExcept(keep: Set<Long>) {
@@ -93,20 +123,26 @@ class TabViews(context: Context, private val listener: PageListener) {
     }
 
     private fun trim(keep: Long) {
-        while (views.size > MAX_LIVE) {
-            val eldest = views.keys.firstOrNull { it != keep } ?: return
+        while (views.count { it.key > 0 } > MAX_LIVE) {
+            val eldest = views.keys.firstOrNull { it != keep && it > 0 } ?: return
             close(eldest)
         }
     }
 
-    private fun destroy(view: WebView) {
+    private fun destroy(view: WebView, private: Boolean = false) {
         (view.parent as? ViewGroup)?.removeView(view)
+        if (private) view.clearCache(true)
         view.stopLoading()
         view.destroy()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create(tab: Long): WebView = WebView(context).apply {
+    private fun create(tab: Long, private: Boolean): WebView = WebView(context).apply {
+        if (private) {
+            forgetPrivateProfile()
+            ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE)
+            WebViewCompat.setProfile(this, PRIVATE_PROFILE)
+        }
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -134,6 +170,11 @@ class TabViews(context: Context, private val listener: PageListener) {
                 "http", "https", "about", "data", "blob", "javascript" -> false
                 else -> listener.onForeignAddress(tab, uri) || true
             }
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (request.isForMainFrame || !blocker.blocks(request.url.host)) return null
+            return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -189,6 +230,7 @@ class TabViews(context: Context, private val listener: PageListener) {
 
     private companion object {
         const val MAX_LIVE = 5
+        const val PRIVATE_PROFILE = "private"
         const val QUIET_INPUT = 10_000L
         const val QUIET_LOAD = 30_000L
     }

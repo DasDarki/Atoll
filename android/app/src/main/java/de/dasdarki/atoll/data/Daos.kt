@@ -88,4 +88,10 @@ interface TabDao {
 
     @Query("DELETE FROM tab WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query(
+        "SELECT * FROM tab WHERE url LIKE :pattern OR title LIKE :pattern " +
+            "ORDER BY last_used_at IS NULL, last_used_at DESC LIMIT :limit",
+    )
+    suspend fun search(pattern: String, limit: Int): List<TabEntity>
 }
