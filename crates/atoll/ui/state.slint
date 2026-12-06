@@ -2,6 +2,10 @@ import { WorkspaceItem, SidebarRow, IslandTarget, MenuItemData, ArchiveItem, Arc
 
 export global SidebarState {
     in property <bool> visible: true;
+    /// Where in the tab list the row to show lies; the list scrolls there whenever
+    /// `scroll-request` changes.
+    in property <length> scroll-target;
+    in property <int> scroll-request;
     in-out property <bool> hovering;
     in-out property <int> hover-tab;
     in-out property <string> hover-title;
@@ -128,6 +132,9 @@ export global BrowserState {
     callback bookmark-dropped(int, int, int);
 
     callback go-back();
+    /// The title of the tab waiting behind the start page, empty when none waits.
+    in property <string> resume-title;
+    callback resume-tab();
     callback go-forward();
     callback reload(bool);
     callback stop();
@@ -402,6 +409,7 @@ export global SettingsState {
     callback sync-action(string);
     callback sync-forget-device(string);
     in-out property <bool> new-tab-start-page;
+    in-out property <bool> start-covered;
     in-out property <bool> home-button;
     in property <[string]> search-engines;
     in-out property <int> search-engine;

@@ -12,13 +12,40 @@ impl Browser {
         self.show_bookmarks();
         self.show_download_state();
         self.show_remembered_tab();
+        // Only when Atoll starts: a window opened later shows what was asked for.
+        if !self.is_engine_running() {
+            let covers = self.preferences.borrow().start_covered
+                && self.session.borrow().active_tab.is_some_and(|tab| {
+                    self.session
+                        .borrow()
+                        .tab(tab)
+                        .is_some_and(|record| !record.is_blank())
+                });
+            if covers {
+                self.start_cover.set(true);
+                self.sync_page();
+            }
+            self.scroll_sidebar_to_active();
+        }
+    }
+
+    /// Shows the tab that waited behind the start page.
+    pub fn resume_tab(&self) {
+        if !self.start_cover.replace(false) {
+            return;
+        }
+        let active = self.session.borrow().active_tab;
+        match active {
+            Some(tab) => self.activate_tab(tab),
+            None => self.sync_page(),
+        }
     }
 
     /// Wakes the active tab once the engine runs.
     pub(super) fn engine_started(&self) {
         self.protect_pinned_tabs();
         let active = self.session.borrow().active_tab;
-        if let Some(tab) = active {
+        if let Some(tab) = active.filter(|_| !self.start_cover.get()) {
             self.activate_tab(tab);
         }
         // Once a run, and only the window that starts the engine does it.

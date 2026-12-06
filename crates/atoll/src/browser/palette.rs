@@ -38,6 +38,7 @@ enum Command {
     NewTab,
     CloseTab,
     ReopenTab,
+    LastTab,
     NewIsland,
     NewWorkspace,
     SwitchWorkspace(WorkspaceId),
@@ -701,6 +702,12 @@ impl Browser {
                 "opera",
             ),
             (
+                Command::LastTab,
+                t!("Zum vorherigen Tab").to_owned(),
+                t!("Strg+Q"),
+                t!("zuletzt zurück wechseln letzter"),
+            ),
+            (
                 Command::ExportList,
                 t!("URL-Liste exportieren").to_owned(),
                 "",
@@ -1015,6 +1022,7 @@ impl Browser {
             Command::ExportList => self.open_export(None),
             Command::OpenArchive => self.open_archive(),
             Command::SyncArchive => self.sync_archive_with_settings(),
+            Command::LastTab => self.show_previous_tab(),
             Command::SyncNow => self.sync_now(),
             Command::SyncFromServer => self.mirror_from_server(),
             Command::ArchiveIsland => {

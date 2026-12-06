@@ -102,6 +102,10 @@ server of its own, end-to-end encrypted, and Atoll for Android carries them to t
   archive, bookmarks and history; an archived tab comes back when it is picked. `Ctrl+Shift+P` or a leading `>` lists commands instead,
   with a new tab first and the rest in the order they were last used; the new tab keeps its place
   at the top without counting as used.
+- **Starting on the start page**: a setting lets Atoll start on its start page with the search.
+  The last tab stays selected in the sidebar but is not loaded; "Zurück zum vorherigen Tab" at the
+  top right, `Esc` or `Ctrl+Q` shows it, and what is typed there opens in a new tab beside it. At
+  every start the sidebar scrolls to the selected tab.
 - **Already open**: when the page in front of you is open in another tab, the address bar says
   so with a pill, and a click goes there. It counts the tabs of every workspace, names the
   workspace when the other tab lives in one of its own, and counts them when there are several;
@@ -462,6 +466,7 @@ storage).
 | `Ctrl+R`, `F5` | Reload, add `Shift` to bypass the cache |
 | `Alt+Left`, `Alt+Right` | Back, forward |
 | `Ctrl+Tab`, `Ctrl+PageDown` | Next tab, add `Shift` or use `PageUp` for the previous one |
+| `Ctrl+Q` | The tab shown before the active one, in any workspace; again to go back |
 | `Ctrl+F` | Find on page |
 | `Ctrl+Shift+F` | Search the pages of this workspace |
 | `Ctrl+K` | Search all tabs, bookmarks and history |

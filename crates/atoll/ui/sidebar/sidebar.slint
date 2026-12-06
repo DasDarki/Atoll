@@ -101,6 +101,12 @@ export component Sidebar inherits Rectangle {
 
             tab-list := ListView {
                 vertical-stretch: 1;
+                property <int> scroll-request: SidebarState.scroll-request;
+                changed scroll-request => {
+                    self.content-y = max(
+                        min(0px, self.visible-height - self.content-height),
+                        min(0px, self.visible-height / 2 - SidebarState.scroll-target - 16px));
+                }
                 for row[index] in SidebarState.rows : Rectangle {
                     height: row.kind == RowKind.island ? 34px : 32px;
                     if row.kind == RowKind.island : IslandHeader {

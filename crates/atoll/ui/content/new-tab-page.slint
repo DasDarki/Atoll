@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { BrowserState } from "../state.slint";
+import { ActionButton } from "../widgets/button.slint";
 
 export component NewTabPage inherits Rectangle {
     out property <length> anchor-x: field.absolute-position.x + 12px;
@@ -103,6 +104,10 @@ export component NewTabPage inherits Rectangle {
                                     BrowserState.suggestions-dismissed();
                                     return accept;
                                 }
+                                if (event.text == Key.Escape && BrowserState.resume-title != "") {
+                                    BrowserState.resume-tab();
+                                    return accept;
+                                }
                                 return reject;
                             }
                             edited => {
@@ -128,10 +133,20 @@ export component NewTabPage inherits Rectangle {
         }
 
         Text {
-            text: @tr("Strg+L Adressleiste  ·  Strg+T neuer Tab  ·  Strg+W Tab schließen");
+            text: BrowserState.resume-title != ""
+                ? @tr("Esc zurück zu „{}“  ·  Strg+L Adressleiste  ·  Strg+T neuer Tab", BrowserState.resume-title)
+                : @tr("Strg+L Adressleiste  ·  Strg+T neuer Tab  ·  Strg+W Tab schließen");
             color: Theme.text-faint;
             font-size: Theme.font-small + 1px;
             horizontal-alignment: center;
         }
+    }
+
+    if BrowserState.resume-title != "" : ActionButton {
+        width: self.preferred-width;
+        x: parent.width - self.width - 16px;
+        y: 16px;
+        text: @tr("Zurück zum vorherigen Tab");
+        clicked => { BrowserState.resume-tab(); }
     }
 }

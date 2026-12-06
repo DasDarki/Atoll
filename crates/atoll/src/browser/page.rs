@@ -22,6 +22,11 @@ impl Browser {
         state.set_hidden(self.is_hidden());
         let session = self.session.borrow();
         let active = session.active_tab.and_then(|id| session.tab(id));
+        let waiting = active
+            .filter(|_| self.start_cover.get())
+            .map(|tab| tab.display_title().to_owned());
+        state.set_resume_title(waiting.clone().unwrap_or_default().into());
+        let active = active.filter(|_| waiting.is_none());
 
         let Some(tab) = active else {
             state.set_has_page(false);

@@ -249,6 +249,7 @@ impl Browser {
             Shortcut::Forward => self.go_forward(),
             Shortcut::NextTab => self.cycle_tabs(1),
             Shortcut::PreviousTab => self.cycle_tabs(-1),
+            Shortcut::LastTab => self.show_previous_tab(),
             Shortcut::Find => self.open_find(),
             Shortcut::ZoomIn => self.zoom(ZoomCommand::In),
             Shortcut::ZoomOut => self.zoom(ZoomCommand::Out),

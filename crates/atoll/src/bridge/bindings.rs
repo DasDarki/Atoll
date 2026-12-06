@@ -219,6 +219,7 @@ fn connect_browser(window: &AppWindow, browser: &Rc<Browser>) {
         )
     );
     on!(state, on_go_back, browser, |target| target.go_back());
+    on!(state, on_resume_tab, browser, |target| target.resume_tab());
     on!(state, on_go_forward, browser, |target| target.go_forward());
     on!(state, on_reload, browser, |target, ignore_cache| target
         .reload(ignore_cache));

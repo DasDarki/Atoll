@@ -185,6 +185,19 @@ pub trait TabStore: Connected {
         Ok(())
     }
 
+    /// The tab looked at last, `except` and empty tabs left out, in any workspace.
+    fn last_used_tab(&self, except: Option<TabId>) -> StorageResult<Option<TabId>> {
+        let id: Option<i64> = self
+            .connection()
+            .prepare_cached(
+                "SELECT id FROM tab WHERE id IS NOT ?1 AND url != '' AND last_used_at IS NOT NULL
+                 ORDER BY last_used_at DESC, id DESC LIMIT 1",
+            )?
+            .query_row([except.map(|tab| tab.0)], |row| row.get(0))
+            .optional()?;
+        Ok(id.map(TabId))
+    }
+
     /// Marks the tab and its island as used at `at`.
     fn touch_tab(&self, id: TabId, at: Timestamp) -> StorageResult<()> {
         self.connection()

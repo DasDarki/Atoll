@@ -201,6 +201,15 @@ export component SettingsPage inherits Modal {
                     }
                     Divider { }
                     SettingRow {
+                        title: @tr("Beim Start die Atoll-Startseite zeigen");
+                        description: @tr("Der zuletzt offene Tab bleibt ausgewählt, lädt aber erst, wenn du mit Esc oder dem Knopf oben rechts zu ihm zurückkehrst.");
+                        Toggle {
+                            checked <=> SettingsState.start-covered;
+                            toggled => { SettingsState.changed("start-covered"); }
+                        }
+                    }
+                    Divider { }
+                    SettingRow {
                         title: @tr("Startseiten-Button in der Symbolleiste");
                         Toggle {
                             checked <=> SettingsState.home-button;

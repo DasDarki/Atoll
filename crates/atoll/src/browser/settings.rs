@@ -47,6 +47,7 @@ impl Browser {
         state.set_hide_shortcut(preferences.hide_shortcut.as_str().into());
         state.set_hide_shortcut_active(preferences.hide_shortcut.as_str().into());
         state.set_new_tab_start_page(preferences.new_tab_start_page);
+        state.set_start_covered(preferences.start_covered);
         state.set_home_button(preferences.home_button);
         state.set_sidebar_visible(preferences.sidebar_visible);
         state.set_bookmarks_bar_visible(preferences.bookmarks_bar_visible);
@@ -98,6 +99,12 @@ impl Browser {
                 let start_page = state.get_start_page().trim().to_owned();
                 self.set_start_page(&start_page);
                 state.set_new_tab_start_page(self.preferences.borrow().new_tab_start_page);
+            }
+            "start-covered" => {
+                let enabled = state.get_start_covered();
+                self.update_preference(PreferenceKey::StartCovered, |preferences| {
+                    preferences.start_covered = enabled;
+                });
             }
             "new-tab-start-page" => {
                 let enabled = state.get_new_tab_start_page();

@@ -18,6 +18,8 @@ pub enum Shortcut {
     Forward,
     NextTab,
     PreviousTab,
+    /// The tab shown before the active one, to switch back and forth.
+    LastTab,
     Find,
     SearchPages,
     ZoomIn,
@@ -56,6 +58,7 @@ impl Shortcut {
                 | Shortcut::ReopenClosedTab
                 | Shortcut::NextTab
                 | Shortcut::PreviousTab
+                | Shortcut::LastTab
                 | Shortcut::Reload
                 | Shortcut::ReloadIgnoringCache
                 | Shortcut::DevTools
@@ -181,6 +184,7 @@ pub fn detect(event: &KeyEvent, modifiers: ModifiersState) -> Option<Shortcut> {
             ("n", true) => Shortcut::NewPrivateTab,
             ("w", true) => Shortcut::CloseWindow,
             ("q", true) => Shortcut::Quit,
+            ("q", false) => Shortcut::LastTab,
             ("t", false) => Shortcut::NewTab,
             ("t", true) => Shortcut::ReopenClosedTab,
             ("w", false) => Shortcut::CloseTab,

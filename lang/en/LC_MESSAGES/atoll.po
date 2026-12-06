@@ -460,6 +460,9 @@ msgstr "Signed in to Atoll Sync as {}"
 msgid "Beim Laden auch hochladen"
 msgstr "Upload while loading"
 
+msgid "Beim Start die Atoll-Startseite zeigen"
+msgstr "Show the Atoll start page at startup"
+
 msgid "Belegen die Seiten mehr als das Budget, schlafen die am längsten nicht genutzten Hintergrund-Tabs ein. Tabs mit Wiedergabe, ungesendeten Eingaben und angepinnte Tabs bleiben geladen. "
 msgstr "When the pages use more than the budget, the background tabs unused for longest go to sleep. Tabs that play media, have unsent input or are pinned stay loaded. "
 
@@ -768,6 +771,9 @@ msgstr "The whole history will be deleted. Tabs, islands and bookmarks are kept.
 
 msgid "Der letzte Abgleich ist fehlgeschlagen: {}"
 msgstr "The last sync failed: {}"
+
+msgid "Der zuletzt offene Tab bleibt ausgewählt, lädt aber erst, wenn du mit Esc oder dem Knopf oben rechts zu ihm zurückkehrst."
+msgstr "The tab open last stays selected but only loads once you go back to it with Esc or the button at the top right."
 
 msgid "Die .conf-Datei, die dein Dienst für WireGuard ausgibt. Atoll baut den Tunnel selbst im Browser auf, ohne root und ohne am System etwas zu ändern. Namen werden im Tunnel nachgeschlagen, dafür braucht die Datei eine DNS-Zeile."
 msgstr "The .conf file your service hands out for WireGuard. Atoll builds the tunnel inside the browser itself, without root and without changing anything on the system. Names are looked up inside the tunnel, which is why the file needs a DNS line."
@@ -1090,8 +1096,14 @@ msgstr "Allow the extension \"{}\"?"
 msgid "Erweiterungen"
 msgstr "Extensions"
 
+msgid "Es gibt noch keinen vorherigen Tab"
+msgstr "There is no previous tab yet"
+
 msgid "Es wird nicht nach neuen Versionen gesehen."
 msgstr "Nothing is looked up about new versions."
+
+msgid "Esc zurück zu „{}“  ·  Strg+L Adressleiste  ·  Strg+T neuer Tab"
+msgstr "Esc back to \"{}\"  ·  Ctrl+L address bar  ·  Ctrl+T new tab"
 
 msgid "Export"
 msgstr "Export"
@@ -2020,6 +2032,9 @@ msgstr "Ctrl+L address bar  ·  Ctrl+T new tab  ·  Ctrl+W close tab"
 msgid "Strg+N"
 msgstr "Ctrl+N"
 
+msgid "Strg+Q"
+msgstr "Ctrl+Q"
+
 msgid "Strg+T"
 msgstr "Ctrl+T"
 
@@ -2497,6 +2512,12 @@ msgstr "The page has to be loaded to save from it"
 msgid "Zum erneuten Laden klicken oder F5 drücken."
 msgstr "Click to load it again or press F5."
 
+msgid "Zum vorherigen Tab"
+msgstr "Go to the previous tab"
+
+msgid "Zurück zum vorherigen Tab"
+msgstr "Back to the previous tab"
+
 msgid "Zurücksetzen"
 msgstr "Reset"
 
@@ -2679,6 +2700,9 @@ msgstr "{} days ago"
 
 msgid "vor {} Wochen"
 msgstr "{} weeks ago"
+
+msgid "zuletzt zurück wechseln letzter"
+msgstr "last back switch recent"
 
 msgid "{n} Tab"
 msgid_plural "{n} Tabs"

@@ -4,6 +4,7 @@ use atoll_storage::{NewIsland, NewTab};
 
 use super::Browser;
 use atoll_i18n::t;
+use slint::ComponentHandle;
 
 const CLOSED_TAB_MEMORY: usize = 25;
 
@@ -18,10 +19,12 @@ pub struct ClosedTab {
 impl Browser {
     /// Shows `tab`, waking its engine instance if it was sleeping.
     pub fn activate_tab(&self, tab: TabId) {
+        self.start_cover.set(false);
         let already_active = self.session.borrow().active_tab == Some(tab);
         // The page being left is finished, which is the moment to read what it shows.
         if let Some(leaving) = self.session.borrow().active_tab.filter(|_| !already_active) {
             self.capture_page_text(leaving);
+            self.previous_tab.set(Some(leaving));
         }
         let (blank, workspace) = {
             let mut session = self.session.borrow_mut();
@@ -487,6 +490,58 @@ impl Browser {
             .iter()
             .position(|candidate| candidate.id == tab)?;
         Some((island, index + 1))
+    }
+
+    /// Goes back to the tab shown before the active one, wherever it lives, and from there back
+    /// again. Behind the start page it is the tab that waits there.
+    pub fn show_previous_tab(&self) {
+        if self.start_cover.get() {
+            self.resume_tab();
+            return;
+        }
+        let active = self.session.borrow().active_tab;
+        let previous = self
+            .previous_tab
+            .get()
+            .filter(|tab| Some(*tab) != active && self.storage.tab(*tab).is_ok())
+            .or_else(|| self.storage.last_used_tab(active).ok().flatten());
+        let Some(previous) = previous else {
+            self.show_toast(t!("Es gibt noch keinen vorherigen Tab"));
+            return;
+        };
+        self.reveal_tab(previous);
+        self.scroll_sidebar_to_active();
+    }
+
+    /// Scrolls the tab list so the active tab is in view, once the list has its new rows.
+    pub(super) fn scroll_sidebar_to_active(&self) {
+        let this = self.this();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(browser) = this.upgrade() else {
+                return;
+            };
+            let Some(window) = browser.window() else {
+                return;
+            };
+            let state = window.global::<crate::ui::SidebarState>();
+            let rows = browser.sidebar.rows.clone();
+            let mut y = 0.0;
+            for index in 0..slint::Model::row_count(rows.as_ref()) {
+                let Some(row) = slint::Model::row_data(rows.as_ref(), index) else {
+                    break;
+                };
+                if row.kind == crate::ui::RowKind::Tab && row.active {
+                    state.set_scroll_target(y);
+                    state.set_scroll_request(state.get_scroll_request().wrapping_add(1));
+                    return;
+                }
+                y += if row.kind == crate::ui::RowKind::Island {
+                    34.0
+                } else {
+                    32.0
+                };
+            }
+        });
     }
 
     /// Shows `tab` wherever it lives: its island is expanded, and the workspace is switched if

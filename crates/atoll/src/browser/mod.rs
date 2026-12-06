@@ -229,6 +229,10 @@ pub struct Browser {
     clipboard_sync: Rc<RefCell<ClipboardSync>>,
     find_text: RefCell<String>,
     address_focus_requested: Cell<bool>,
+    /// The window started on the Atoll start page; the active tab waits until it is asked for.
+    start_cover: Cell<bool>,
+    /// The tab shown before the active one, for going back to it.
+    previous_tab: Cell<Option<atoll_core::TabId>>,
     last_title_press: Cell<Option<std::time::Instant>>,
     downloads: Rc<RefCell<Downloads>>,
     adblock: Rc<Adblock>,
@@ -313,6 +317,8 @@ impl Browser {
             clipboard_sync: shared.clipboard_sync.clone(),
             find_text: RefCell::default(),
             address_focus_requested: Cell::new(false),
+            start_cover: Cell::new(false),
+            previous_tab: Cell::new(None),
             last_title_press: Cell::new(None),
             downloads: shared.downloads.clone(),
             adblock: shared.adblock.clone(),

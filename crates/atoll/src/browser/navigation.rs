@@ -24,6 +24,11 @@ impl Browser {
             return;
         }
         let active = self.session.borrow().active_tab;
+        // The tab waiting behind the start page keeps its page; what was typed opens beside it.
+        if self.start_cover.get() {
+            let _ = self.open_in_new_tab(active, &url, true);
+            return;
+        }
         let Some(tab) = active else {
             let _ = self.open_in_new_tab(None, &url, true);
             return;
